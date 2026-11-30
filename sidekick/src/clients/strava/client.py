@@ -135,6 +135,23 @@ class StravaClient:
         response.raise_for_status()
         return [StravaActivity(activity_data) for activity_data in response.json()]
 
+    def fetch_activities_between(self, after: datetime, before: datetime) -> list[StravaActivity]:
+        """Activities started in [after, before); raises on API failure.
+
+        Single page of up to 200 activities, which comfortably covers the few-week
+        windows it's used for. Raising (unlike get_activities_for_period) lets callers
+        tell "no activities" apart from "the call failed".
+        """
+        url = f"{self.BASE_URL}/athlete/activities"
+        params = {
+            'after': int(after.timestamp()),
+            'before': int(before.timestamp()),
+            'per_page': 200,
+        }
+        response = requests.get(url, headers=self.headers, params=params, timeout=15)
+        response.raise_for_status()
+        return [StravaActivity(activity_data) for activity_data in response.json()]
+
     def get_activities_for_date(self, target_date: datetime) -> list[StravaActivity]:
         """
         Get all activities for a specific date.

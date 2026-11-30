@@ -18,7 +18,7 @@ from database.workout_repository import WorkoutRepository
 from models.daily_analysis import DailyAnalysisResult
 from models.memory import Memory, MemoryScope, clamp_memory_content
 from models.task import TaskStep, TaskStepStatus
-from services import intervals_calendar, intervals_wellness
+from services import intervals_calendar, intervals_wellness, training_history
 from services.handlers.base import TaskHandler
 from services.plan_matching import attach_matches
 from utils.datetime_utils import monday_of
@@ -26,6 +26,21 @@ from utils.datetime_utils import monday_of
 logger = logging.getLogger(__name__)
 
 _RESTITUTION_WINDOW_DAYS = 14
+
+
+def _day_notes_by_date(analyses: list[dict[str, Any]]) -> dict[str, list[str]]:
+    """Standalone day notes (e.g. "Sick", "Travel") — stored as synthetic analyses
+    with analysis_type "note"; see api/workout_routes.py:create_workout_note."""
+    notes: dict[str, list[str]] = {}
+    for a in analyses:
+        session = a.get("session", {})
+        text = session.get("name")
+        start_time = session.get("start_time")
+        if a.get("analysis_type") != "note" or not text or not start_time:
+            continue
+        day = start_time.date().isoformat() if hasattr(start_time, "date") else str(start_time)[:10]
+        notes.setdefault(day, []).append(text)
+    return notes
 
 
 class DailyAnalysisHandler(TaskHandler):
@@ -83,6 +98,10 @@ class DailyAnalysisHandler(TaskHandler):
         if athlete.settings.training_philosophy:
             philosophy = await self.crew_def_repo.get_philosophy(athlete.settings.training_philosophy)
 
+        history_start = date.fromisoformat(date_str) - timedelta(
+            days=training_history.LOOKBACK_DAYS - 1
+        )
+
         this_monday = monday_of(date_str)
         prev_monday = monday_of((date.fromisoformat(this_monday) - timedelta(days=7)).isoformat())
 
@@ -95,6 +114,9 @@ class DailyAnalysisHandler(TaskHandler):
             upcoming_races,
             restitution_sync_series,
             week_categories,
+            (history_source, history_activities),
+            history_plans,
+            history_analyses,
         ) = await asyncio.gather(
             self.workout_repo.get_analyses_for_date(athlete_id, activity_date),
             intervals_calendar.get_for_date(athlete_id, athlete.settings, date_str),
@@ -108,6 +130,19 @@ class DailyAnalysisHandler(TaskHandler):
             intervals_calendar.get_races_from(athlete_id, athlete.settings, date_str),
             intervals_wellness.get_restitution_sync_series(athlete.settings, restitution_start, date_str),
             self.week_category_repo.get_range(athlete_id, prev_monday, this_monday),
+            training_history.fetch_completed_activities(
+                athlete_id,
+                athlete.settings,
+                self.athlete_repo,
+                history_start,
+                date.fromisoformat(date_str),
+            ),
+            intervals_calendar.get_for_range(
+                athlete_id, athlete.settings, history_start.isoformat(), date_str
+            ),
+            self.workout_repo.get_analyses_for_range(
+                athlete_id, datetime.combine(history_start, datetime.min.time()), activity_date
+            ),
         )
         logger.info(
             "Retrieved %d workout analyses, %d plans, %d daily entries, "
@@ -138,6 +173,14 @@ class DailyAnalysisHandler(TaskHandler):
                 athlete_id, planned_today, workout_analyses, self.intervals_activity_repo
             )
 
+        history_summary = training_history.summarize_training_history(
+            date_str,
+            history_source,
+            history_activities,
+            history_plans,
+            _day_notes_by_date(history_analyses),
+        )
+
         analysis_input = DailyAnalysisInput(
             athlete=athlete,
             workout_analyses=workout_analyses,
@@ -151,6 +194,7 @@ class DailyAnalysisHandler(TaskHandler):
             agents=agents,
             tasks=tasks,
             philosophy=philosophy,
+            training_history=history_summary,
         )
 
         await self.task_repo.init_task_steps(
