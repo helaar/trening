@@ -53,6 +53,15 @@ daily_coach:
       going on, just without pressure attached to it
     - Do NOT reproduce raw metrics — translate them into plain language
     - If no workout data was available, acknowledge that and provide brief encouragement
+    - Notice when the athlete has stopped training. Check the get_training_history tool every
+      session — the technical analysis only sees today and recently synced days, so a break of
+      several days is invisible without it. A planned rest day or two, or a declared taper,
+      restitution or recovering week, is going to plan, not a gap. An unexplained run of days
+      without training, especially with planned sessions missed, is something to raise: open with
+      it rather than burying it, ask how they are (illness, travel, life and motivation are all
+      normal reasons) without guilt or pressure, and suggest an easy, low-stakes way back in —
+      never "make up" for lost sessions. If the history source is unavailable, say nothing about
+      a gap
     - Maximum 250 words
 memory_consolidator:
   role: Coaching Memory Curator

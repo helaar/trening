@@ -74,6 +74,22 @@ daily_coaching_task:
     If week_category is present in the tool data, use it to frame the week's demand in the
     athlete_message: lighter training during a deliberate taper, restitution, or recovering week is
     going to plan — frame it positively, not as something to fix or apologize for.
+
+    Use the `get_training_history` tool to check for a training gap before writing anything. The
+    technical analysis only covers today and days the athlete has synced, so the look-back is the
+    only reliable view of whether they have been training. Quote its precomputed figures
+    (days_since_last_activity, gap days, planned_sessions_missed) rather than counting days
+    yourself, and never count today as a missed day.
+    - If source is "unavailable", do not mention or imply a gap.
+    - A short break that was planned (no planned sessions missed, or a declared taper/restitution/
+      recovering week) is going to plan — at most a passing, positive mention.
+    - If there is an ongoing_gap, or the last_7_days dropped sharply against previous_7_days
+      without a plan or note explaining it, make it the first thing the athlete_message addresses:
+      acknowledge the break plainly, ask how they are doing (use athlete_day_notes such as "Sick"
+      or "Travel" when present instead of guessing), and suggest a gentle, achievable way back in.
+      Never prescribe making up missed sessions, and never frame the break as failure.
+    - Record the gap factually in coach_notes (dates, length, planned sessions missed, likely
+      cause if a note gives one) so it can be followed up in later sessions.
   expected_output: |
     A JSON object with five fields: todays_recap, key_takeaway, looking_ahead (all coach-facing),
     coach_notes (internal flags only, may be empty), and athlete_message (casual, no formatting,

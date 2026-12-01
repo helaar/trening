@@ -134,6 +134,7 @@ class DailyAnalysisInput:
     agents: dict[str, AgentDoc] = field(default_factory=dict)
     tasks: dict[str, TaskDoc] = field(default_factory=dict)
     philosophy: PhilosophyDoc | None = None
+    training_history: dict[str, Any] | None = None
 
 
 def _philosophy_payload(philosophy: PhilosophyDoc | None) -> dict[str, str] | None:
@@ -541,6 +542,33 @@ class _RestitutionDataTool(BaseTool):
         return self._payload
 
 
+class _TrainingHistoryTool(BaseTool):
+    name: str = "get_training_history"
+    description: str = (
+        "Look back over the athlete's completed training for the past four weeks, read "
+        "directly from their activity source, to notice training gaps. Returns JSON with "
+        "'source' (intervals_icu/strava, or 'unavailable' — then infer nothing), "
+        "'trained_today', 'last_activity_date', 'days_since_last_activity', 'gaps' (runs of "
+        "3+ completed days without any activity, each with 'days', 'ongoing', "
+        "'planned_sessions_missed' and any 'athlete_day_notes' such as 'Sick' or 'Travel'), "
+        "'ongoing_gap' (the gap running up to today, or null), 'last_7_days' and "
+        "'previous_7_days' (training_days, sessions, total_minutes), and a per-day 'daily' "
+        "list. Today is never counted as part of a gap. Quote these figures; do not count "
+        "days yourself."
+    )
+    _payload: str = ""
+
+    class Config:
+        arbitrary_types_allowed = True
+
+    def __init__(self, payload: str, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        object.__setattr__(self, "_payload", payload)
+
+    def _run(self, **kwargs: Any) -> str:
+        return self._payload
+
+
 class _MemoryDataTool(BaseTool):
     name: str = "get_memory_data"
     description: str = (
@@ -908,6 +936,11 @@ def run_daily_analysis_main(
     restitution_tool = _RestitutionDataTool(payload=restitution_payload)
     recovery_memory_tool = _RecoveryMemoryTool(payload=restitution_memory_payload)
     memory_context_tool = _MemoryContextTool(payload=coach_memory_payload)
+    coach_tools: list[BaseTool] = [plans_tool, races_tool, memory_context_tool]
+    if input.training_history is not None:
+        coach_tools.append(
+            _TrainingHistoryTool(payload=json.dumps(input.training_history, default=str))
+        )
 
     llm = settings.llm_model
 
@@ -923,7 +956,7 @@ def run_daily_analysis_main(
     )
     coach = _make_agent(
         require_definition(input.agents, "daily_coach", "agent"),
-        tools=[plans_tool, races_tool, memory_context_tool],
+        tools=coach_tools,
         default_llm=llm,
     )
 
